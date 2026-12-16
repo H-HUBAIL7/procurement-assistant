@@ -36,6 +36,8 @@ Everything in `data/` is git-ignored, so the CSV is never committed.
 **3. MongoDB** with two users: `admin` for the import, and `assistant`, which can only read. The
 backend connects as `assistant`, so even a query that slipped past the validator could not change data.
 Pick your own passwords and use them in place of `ADMIN_PASSWORD` and `ASSISTANT_PASSWORD`.
+Use letters and numbers only in passwords: characters such as `@ : / ? #` have a special meaning
+in the connection URIs of step 4 and would break them.
 
 ```bash
 docker run -d --name mongo -p 27017:27017 -v mongo-data:/data/db \
@@ -54,8 +56,17 @@ from an earlier run, remove it first (`docker volume rm mongo-data`) or create t
 cp backend/.env.example backend/.env
 ```
 
-In `backend/.env`, put your API key in `ANTHROPIC_API_KEY`, and the two passwords in `MONGO_URI`
-(`assistant`) and `MONGO_ADMIN_URI` (`admin`). `backend/.env` is git-ignored.
+In `backend/.env`, put your API key in `ANTHROPIC_API_KEY`, and set the two database URIs with the
+passwords from step 3:
+
+```
+MONGO_URI=mongodb://assistant:ASSISTANT_PASSWORD@localhost:27017/?authSource=admin
+MONGO_ADMIN_URI=mongodb://admin:ADMIN_PASSWORD@localhost:27017/?authSource=admin
+```
+
+`?authSource=admin` is needed because both users were created in the `admin` database. The backend
+uses `MONGO_URI` (read-only); only `scripts/import_data.py` uses `MONGO_ADMIN_URI`.
+`backend/.env` is git-ignored.
 
 **5. Import the data** (about a minute): `python scripts/import_data.py`. It prints the document
 count (346,018) and the total spend. Optionally, check that the backend's user cannot write:

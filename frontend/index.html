@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ProcureIQ · Procurement Intelligence</title>
+  <!-- Apply the saved theme before the first paint, so dark mode never flashes white. -->
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem("theme")
+      ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  </script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#question">Skip to question</a>
+
+  <div class="app" id="app">
+    <!-- ============================ Sidebar ============================ -->
+    <aside class="sidebar" id="sidebar" aria-label="Main navigation">
+      <div class="sidebar__brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" focusable="false">
+            <rect x="1" y="1" width="30" height="30" rx="8" class="brand-mark__bg"/>
+            <rect x="8" y="17" width="4" height="7" rx="1" class="brand-mark__bar"/>
+            <rect x="14" y="12" width="4" height="12" rx="1" class="brand-mark__bar"/>
+            <rect x="20" y="8" width="4" height="16" rx="1" class="brand-mark__bar brand-mark__bar--accent"/>
+          </svg>
+        </span>
+        <span class="sidebar__brand-text">
+          <span class="sidebar__brand-name">ProcureIQ</span>
+          <span class="sidebar__brand-sub">Procurement Intelligence</span>
+        </span>
+        <button type="button" class="icon-button sidebar__close" id="navClose" aria-label="Close navigation">
+          <span data-icon="close"></span>
+        </button>
+      </div>
+
+      <button type="button" class="button button--secondary sidebar__new" id="newChat">
+        <span data-icon="plus"></span>New chat
+      </button>
+
+      <nav class="sidebar__chats" aria-labelledby="chats-heading">
+        <h2 class="sidebar__section-label" id="chats-heading">Chats</h2>
+        <!-- Filled by app.js from localStorage; titles are written with textContent. -->
+        <ul class="chat-list" id="chatList"></ul>
+        <p class="sidebar__hint" id="chatEmpty">No chats yet. Your conversations are saved in this browser.</p>
+      </nav>
+
+      <section class="sidebar__source" aria-labelledby="source-heading">
+        <h2 class="sidebar__section-label" id="source-heading"><span data-icon="database"></span>Data source</h2>
+        <p class="sidebar__source-name">California State Purchase Orders</p>
+        <p class="sidebar__source-meta">Public dataset · July 2, 2012 – June 30, 2015 · 111 departments</p>
+      </section>
+    </aside>
+
+    <div class="scrim" id="scrim" hidden></div>
+
+    <!-- ============================ Workspace ============================ -->
+    <main class="workspace" id="workspace">
+      <header class="workspace__header">
+        <button type="button" class="icon-button workspace__menu" id="navOpen"
+                aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">
+          <span data-icon="menu"></span>
+        </button>
+        <div class="workspace__heading">
+          <h2 class="workspace__title" id="workspaceTitle">New chat</h2>
+          <p id="status" class="status-pill" role="status">Checking connection…</p>
+        </div>
+        <div class="workspace__actions">
+          <button type="button" class="icon-button" id="theme" aria-pressed="false" aria-label="Switch to dark theme">
+            <span data-icon="moon" class="theme-icon theme-icon--moon"></span>
+            <span data-icon="sun" class="theme-icon theme-icon--sun"></span>
+          </button>
+          <button type="button" class="button button--secondary" id="clear" aria-label="New chat">
+            <span data-icon="plus"></span><span class="button__label">New chat</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="workspace__scroll" id="scroll">
+        <div class="workspace__inner">
+          <!-- Welcome state: shown until the first question is asked -->
+          <section class="hero" id="hero" aria-labelledby="hero-title">
+            <p class="hero__eyebrow">California State Purchase Orders · Jul 2012 – Jun 2015</p>
+            <h1 class="hero__title" id="hero-title">Explore your procurement data</h1>
+            <p class="hero__lead">
+              Ask about spending, suppliers, departments and trends across three fiscal years of
+              state purchasing. Every answer comes from the purchase records themselves, and you
+              can inspect the exact query behind it.
+            </p>
+            <div class="suggestion-groups" id="suggestionGroups"></div>
+          </section>
+
+          <!-- Conversation -->
+          <section class="conversation" id="chatMessages" role="log" aria-live="polite"
+                   aria-label="Conversation"></section>
+        </div>
+      </div>
+
+      <!-- Composer: always at the bottom of the workspace -->
+      <div class="composer">
+        <div class="composer__inner">
+          <div class="quick-suggestions" id="quickSuggestions" aria-label="Suggested questions" hidden></div>
+          <form id="chatForm" class="composer__form">
+            <label class="visually-hidden" for="question">Your question</label>
+            <textarea id="question" class="composer__field" rows="1" maxlength="500"
+                      placeholder="Ask about spending, suppliers, departments or time periods…"
+                      aria-describedby="composerHint charCount"></textarea>
+            <button id="send" type="submit" class="composer__send" aria-label="Send question">
+              <span data-icon="send"></span>
+            </button>
+          </form>
+          <div class="composer__meta">
+            <span id="composerHint">Enter to send · Shift + Enter for a new line</span>
+            <span id="charCount" class="composer__count" aria-live="polite">0 / 500</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- ============================ Insight panel ============================ -->
+    <!-- Insight panel. Every number below except the live record count (#recordCount, from
+         GET /api/health) is a static snapshot of the dataset, which never changes. To reproduce
+         or update them, run:  python scripts/panel_stats.py  (DuckDB on the raw CSV). It prints
+         the facts, each quarter's bar height/y, and each fiscal-year bar width. -->
+    <aside class="insights" aria-label="Dataset insights">
+      <section class="insight-card" aria-labelledby="ds-heading">
+        <h2 class="insight-card__title" id="ds-heading">Dataset status</h2>
+        <p class="insight-status" id="insightStatus">Checking…</p>
+        <p class="insight-metric">
+          <span class="insight-metric__value" id="recordCount">—</span>
+          <span class="insight-metric__label">purchase records (line items)</span>
+        </p>
+        <dl class="insight-facts">
+          <div><dt>Coverage</dt><dd>Jul 2012 – Jun 2015</dd></div>
+          <div><dt>Fiscal years</dt><dd>2012–13 to 2014–15</dd></div>
+          <div><dt>Orders</dt><dd>204,002</dd></div>
+          <div><dt>Departments</dt><dd>111</dd></div>
+          <div><dt>Suppliers</dt><dd>24,732</dd></div>
+        </dl>
+      </section>
+
+      <section class="insight-card" aria-labelledby="trend-heading">
+        <h2 class="insight-card__title" id="trend-heading">Orders per quarter</h2>
+        <svg class="trend-chart" viewBox="0 0 252 92" role="img" aria-labelledby="trend-desc">
+          <title id="trend-desc">Orders per calendar quarter from Q3 2012 to Q2 2015, between 14,403 and 23,084. Each April to June quarter is the highest of its fiscal year.</title>
+          <g class="trend-chart__grid"><line x1="0" y1="72.5" x2="252" y2="72.5"/></g>
+          <g class="trend-chart__bars">
+            <rect x="2"   y="21.2" width="16" height="50.8"/>
+            <rect x="23"  y="27.0" width="16" height="45.0"/>
+            <rect x="44"  y="25.7" width="16" height="46.3"/>
+            <rect x="65"  y="7.5"  width="16" height="64.5" class="is-peak"/>
+            <rect x="86"  y="20.4" width="16" height="51.6"/>
+            <rect x="107" y="26.9" width="16" height="45.1"/>
+            <rect x="128" y="26.3" width="16" height="45.7"/>
+            <rect x="149" y="0"    width="16" height="72.0" class="is-peak"/>
+            <rect x="170" y="14.7" width="16" height="57.3"/>
+            <rect x="191" y="27.1" width="16" height="44.9"/>
+            <rect x="212" y="26.1" width="16" height="45.9"/>
+            <rect x="233" y="4.8"  width="16" height="67.2" class="is-peak"/>
+          </g>
+          <g class="trend-chart__labels">
+            <text x="10" y="88">Q3 ’12</text>
+            <text x="94" y="88">Q3 ’13</text>
+            <text x="178" y="88">Q3 ’14</text>
+          </g>
+        </svg>
+        <p class="insight-note"><span class="legend-swatch" aria-hidden="true"></span>Orders peak every April–June, the last quarter of the state fiscal year.</p>
+      </section>
+
+      <section class="insight-card" aria-labelledby="fy-heading">
+        <h2 class="insight-card__title" id="fy-heading">Spend by fiscal year</h2>
+        <ul class="fy-bars">
+          <li><span class="fy-bars__label">2012–13</span><span class="fy-bars__track"><span class="fy-bars__fill" style="width:100%"></span></span><span class="fy-bars__value">$61.9B</span></li>
+          <li><span class="fy-bars__label">2013–14</span><span class="fy-bars__track"><span class="fy-bars__fill" style="width:68.6%"></span></span><span class="fy-bars__value">$42.5B</span></li>
+          <li><span class="fy-bars__label">2014–15</span><span class="fy-bars__track"><span class="fy-bars__fill" style="width:75.7%"></span></span><span class="fy-bars__value">$46.9B</span></li>
+        </ul>
+      </section>
+
+      <section class="insight-card" aria-labelledby="ask-heading">
+        <h2 class="insight-card__title" id="ask-heading">What you can ask</h2>
+        <ul class="capability-list">
+          <li><strong>Totals and counts</strong> for any month, quarter or fiscal year</li>
+          <li><strong>Rankings</strong> of suppliers, departments and items</li>
+          <li><strong>Comparisons</strong> across quarters and years</li>
+          <li><strong>Department names</strong> in everyday form, such as “Caltrans” or “CHP”</li>
+        </ul>
+        <p class="insight-note">Periods outside the data, or only partly covered, are flagged in the answer.</p>
+      </section>
+    </aside>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
